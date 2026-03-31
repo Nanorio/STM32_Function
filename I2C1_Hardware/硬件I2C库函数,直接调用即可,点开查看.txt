@@ -1,0 +1,46 @@
+# 生成起始信号，可选I2C1与I2C2
+I2C_GenerateSTART(I2Cx, ENABLE)
+
+#发送地址，并且明确"读还是写"，I2C_Direction_Transmitter为写， I2C_Direction_Receiver为读
+I2C_Send7bitAddress(I2Cx,从设备地址, I2C_Direction_Transmitter)
+
+#循环等待I2C事件，可选I2C1与I2C2，值为SUCCESS则发生，值为ERROR则未发生，事件有"start已进入、主发模式已进入、主收模式已进入、发送字节Sendbyte已成功，接收字节已成功"，具体可看函数定义
+I2C_CheckEvent(I2Cx, I2C_EVENT)
+
+#是否生成应答位切换
+I2C_AcknowledgeConfig(I2Cx, ENABLE)
+
+#发送数据可选I2C1与I2C2
+I2C_SendData(I2Cx, Data)
+
+#接收数据可选I2C1与I2C2，需要用一个变量来存储，这个函数只能接收一个字节uint8_t类型
+I2C_ReceiveData(I2Cx)
+
+#生成终止信号，可选I2C1与I2C2
+I2C_GenerateSTOP(I2Cx, ENABLE)
+
+
+@一般I2C通讯的节奏
+写数据(直接写)	START → ADDR+W → REG(要写的寄存器地址) → DATA → STOP
+读数据(先写一段数据再读)	START → ADDR+W → REG(要读的寄存器地址) → START → ADDR+R → DATA → STOP
+@接收数据时，是按照一个字节一个字节接受的，一般情况下，每接收一个字节要循环等待"接收字节已成功"事件的完成应答，但是特殊的是，在接收最后一个字节前，需要取消应答，即语句I2C_AcknowledgeConfig(I2Cx, DISABLE)，这样保证接收完最后一个字节后不再进入接收状态，这样终止信号才会被识别出来（完成接收字节后记得恢复应答功能I2C_AcknowledgeConfig(I2Cx, ENABLE)），例如
+``` c
+// 假设已进入接收模式（EV6 已到）,这里要读只有2个字节的数据
+
+// 读第1个字节（会自动 ACK，继续接收第2字节）
+uint8_t data1 = I2C_ReceiveData(I2C1);
+
+// 等待第1个字节接收完成（可选：检查 RXNE 或使用事件）
+while (!I2C_CheckEvent(I2C1, I2C_EVENT_MASTER_BYTE_RECEIVED));   // EV7
+
+// 读第2个字节（最后一个，需先关 ACK）
+I2C_AcknowledgeConfig(I2C1, DISABLE);
+
+// 接收最后一个字节并结束I2C通讯
+uint8_t data2 = I2C_ReceiveData(I2C1);
+I2C_GenerateSTOP(I2C1, ENABLE);
+
+//接收完记得恢复应答功能
+I2C_AcknowledgeConfig(I2C1, ENABLE)
+```
+
